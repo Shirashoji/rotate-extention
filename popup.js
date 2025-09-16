@@ -1,57 +1,69 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const selectorInput = document.getElementById('selector-input');
-  const rotateButton = document.getElementById('rotate-button');
-
-  rotateButton.addEventListener('click', () => {
-    const selector = selectorInput.value;
-    if (!selector) {
-      return; // Do nothing if the input is empty
+  // Get the currently active tab
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs.length === 0) {
+      return;
     }
+    const tabId = tabs[0].id;
 
-    // Get the currently active tab
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const tabId = tabs[0].id;
-
-      // Execute a script in the context of the active tab
-      chrome.scripting.executeScript({
-        target: { tabId: tabId },
-        function: rotateElements,
-        args: [selector]
-      });
+    // Execute the element picker script in the context of the active tab
+    chrome.scripting.executeScript({
+      target: { tabId: tabId },
+      function: activateElementPicker,
     });
   });
+
+  // Close the popup window automatically
+  window.close();
 });
 
 // This function will be executed on the web page
-function rotateElements(selector) {
-  // Define the rotation animation as a CSS string
-  const animationName = 'gemini-rotate-animation';
-  const css = `
-    @keyframes ${animationName} {
-      from {
-        transform: rotate(0deg);
-      }
-      to {
-        transform: rotate(360deg);
-      }
-    }
-  `;
+function activateElementPicker() {
+  
+  // Prevent the picker from being activated multiple times
+  if (window.isElementPickerActive) {
+    return;
+  }
+  window.isElementPickerActive = true;
 
-  // Create a <style> element and add the animation rule to the page's head
-  // This ensures the animation is available for use
-  const style = document.createElement('style');
-  if (!document.head.querySelector(`style[data-animation-name="${animationName}"]`)) {
-      style.dataset.animationName = animationName;
+  // Change cursor to indicate selection mode
+  document.body.style.cursor = 'crosshair';
+
+  const clickListener = (event) => {
+    // Stop the click from performing its default action (e.g., following a link)
+    event.preventDefault();
+    event.stopPropagation();
+
+    const targetElement = event.target;
+
+    // --- Animation Logic ---
+    const animationName = 'gemini-rotate-animation';
+    const css = `
+      @keyframes ${animationName} {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+    `;
+
+    // Inject the animation keyframes if they don't already exist
+    const styleElementId = 'gemini-rotator-styles';
+    if (!document.getElementById(styleElementId)) {
+      const style = document.createElement('style');
+      style.id = styleElementId;
       style.textContent = css;
       document.head.appendChild(style);
-  }
+    }
+    
+    // Apply the animation to the clicked element
+    targetElement.style.animation = `${animationName} 2s linear infinite`;
+    // --- End Animation Logic ---
 
+    // --- Cleanup ---
+    document.body.style.cursor = 'default';
+    document.removeEventListener('click', clickListener, true); // Use capture phase
+    window.isElementPickerActive = false;
+  };
 
-  // Find all elements matching the selector
-  const elements = document.querySelectorAll(selector);
-
-  // Apply the animation to each element
-  elements.forEach(element => {
-    element.style.animation = `${animationName} 2s linear infinite`;
-  });
+  // Add the click listener in the "capture" phase to ensure it runs before other listeners
+  document.addEventListener('click', clickListener, true);
 }
