@@ -1,69 +1,70 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Get the currently active tab
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs.length === 0) {
-      return;
-    }
-    const tabId = tabs[0].id;
-
-    // Execute the element picker script in the context of the active tab
+    if (tabs.length === 0) return;
     chrome.scripting.executeScript({
-      target: { tabId: tabId },
-      function: activateElementPicker,
+      target: { tabId: tabs[0].id },
+      function: toggleElementPicker,
     });
   });
-
-  // Close the popup window automatically
   window.close();
 });
 
-// This function will be executed on the web page
-function activateElementPicker() {
-  
-  // Prevent the picker from being activated multiple times
-  if (window.isElementPickerActive) {
-    return;
-  }
-  window.isElementPickerActive = true;
+function toggleElementPicker() {
+  const animationName = 'gemini-rotate-animation';
 
-  // Change cursor to indicate selection mode
-  document.body.style.cursor = 'crosshair';
+  // --- Helper Functions ---
+  const cleanup = () => {
+    document.body.style.cursor = 'default';
+    document.removeEventListener('click', clickHandler, true);
+    document.removeEventListener('keydown', keydownHandler, true);
+    window.isElementPickerActive = false;
+    console.log('Element picker deactivated.');
+  };
 
-  const clickListener = (event) => {
-    // Stop the click from performing its default action (e.g., following a link)
+  const clickHandler = (event) => {
     event.preventDefault();
     event.stopPropagation();
-
     const targetElement = event.target;
 
-    // --- Animation Logic ---
-    const animationName = 'gemini-rotate-animation';
-    const css = `
+    // Toggle animation for the clicked element
+    if (targetElement.style.animation) {
+      targetElement.style.animation = '';
+    } else {
+      targetElement.style.animation = `${animationName} 2s linear infinite`;
+    }
+  };
+
+  const keydownHandler = (event) => {
+    if (event.key === 'Escape') {
+      cleanup();
+    }
+  };
+
+  // --- Main Toggling Logic ---
+  if (window.isElementPickerActive) {
+    cleanup();
+    return;
+  }
+  
+  window.isElementPickerActive = true;
+  console.log('Element picker activated.');
+
+  // Inject animation styles if not already present
+  const styleElementId = 'gemini-rotator-styles';
+  if (!document.getElementById(styleElementId)) {
+    const style = document.createElement('style');
+    style.id = styleElementId;
+    style.textContent = `
       @keyframes ${animationName} {
         from { transform: rotate(0deg); }
         to { transform: rotate(360deg); }
       }
     `;
+    document.head.appendChild(style);
+  }
 
-    // Inject the animation keyframes if they don't already exist
-    const styleElementId = 'gemini-rotator-styles';
-    if (!document.getElementById(styleElementId)) {
-      const style = document.createElement('style');
-      style.id = styleElementId;
-      style.textContent = css;
-      document.head.appendChild(style);
-    }
-    
-    // Apply the animation to the clicked element
-    targetElement.style.animation = `${animationName} 2s linear infinite`;
-    // --- End Animation Logic ---
-
-    // --- Cleanup ---
-    document.body.style.cursor = 'default';
-    document.removeEventListener('click', clickListener, true); // Use capture phase
-    window.isElementPickerActive = false;
-  };
-
-  // Add the click listener in the "capture" phase to ensure it runs before other listeners
-  document.addEventListener('click', clickListener, true);
+  // Activate selection mode
+  document.body.style.cursor = 'crosshair';
+  document.addEventListener('click', clickHandler, true);
+  document.addEventListener('keydown', keydownHandler, true);
 }
